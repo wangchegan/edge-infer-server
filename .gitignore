@@ -1,0 +1,41 @@
+# Build directories
+build/
+build-*/
+build_gcc/
+cmake-build-*/
+compile_commands.json
+
+# Binaries & artifacts
+*.o
+*.obj
+*.a
+*.so
+*.dll
+*.exe
+*.pdb
+
+# Models, TensorRT engines & calibration caches
+*.onnx
+*.pt
+*.engine
+*.plan
+*.trt
+*.cache
+*.calib
+*.calib.*
+models/
+
+# Benchmark & profiler outputs
+bench_results/
+bench_results_*/
+perf.data*
+*.nsys-rep
+*.qdrep
+*.sqlite
+
+# Python & IDE
+__pycache__/
+*.pyc
+.vscode/
+.idea/
+.DS_Store

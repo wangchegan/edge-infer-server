@@ -1,0 +1,126 @@
+name: CI
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  release-test:
+    name: Release Build & CTest (Ubuntu 22.04)
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install toolchain & GoogleTest
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake ninja-build g++ libgtest-dev
+
+      - name: Configure (Release)
+        run: |
+          cmake -S . -B build-release -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DEDGE_INFER_BUILD_TESTS=ON
+
+      - name: Build
+        run: cmake --build build-release -j"$(nproc)"
+
+      - name: Run CTest
+        run: ctest --test-dir build-release --output-on-failure --verbose
+
+  asan-ubsan:
+    name: ASan + UBSan (Ubuntu 22.04)
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake ninja-build g++
+
+      - name: Configure (ASan + UBSan)
+        run: |
+          cmake -S . -B build-asan -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DEDGE_INFER_ENABLE_ASAN=ON \
+            -DEDGE_INFER_BUILD_TESTS=ON
+
+      - name: Build
+        run: cmake --build build-asan -j"$(nproc)"
+
+      - name: Run CTest under ASan + UBSan
+        env:
+          ASAN_OPTIONS: "detect_leaks=1:halt_on_error=1:abort_on_error=1"
+          UBSAN_OPTIONS: "print_stacktrace=1:halt_on_error=1"
+        run: ctest --test-dir build-asan --output-on-failure --verbose
+
+  tsan:
+    name: ThreadSanitizer (Ubuntu 22.04)
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake ninja-build g++
+
+      - name: Configure (TSan)
+        run: |
+          cmake -S . -B build-tsan -G Ninja \
+            -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DEDGE_INFER_ENABLE_TSAN=ON \
+            -DEDGE_INFER_BUILD_TESTS=ON
+
+      - name: Build
+        run: cmake --build build-tsan -j"$(nproc)"
+
+      - name: Run CTest under TSan
+        env:
+          TSAN_OPTIONS: "halt_on_error=1"
+        run: setarch "$(uname -m)" -R ctest --test-dir build-tsan --output-on-failure --verbose
+
+  cross-arm64:
+    name: ARM64 Cross-Compile & ELF Verification
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install ARM64 cross toolchain & QEMU
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake ninja-build file \
+            gcc-aarch64-linux-gnu g++-aarch64-linux-gnu \
+            binutils-aarch64-linux-gnu qemu-user
+
+      - name: Cross-compile for ARM64
+        run: |
+          cmake -S . -B build-arm64 -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE=cmake/aarch64-toolchain.cmake \
+            -DEDGE_INFER_BUILD_TESTS=ON
+          cmake --build build-arm64 -j"$(nproc)"
+
+      - name: Verify ARM64 ELF binaries
+        run: |
+          file build-arm64/edge_infer_server
+          file build-arm64/edge_infer_server | grep -E "ELF 64-bit LSB.*ARM aarch64"
+          aarch64-linux-gnu-readelf -h build-arm64/edge_infer_server | grep -E "Machine:\s+AArch64"
+
+      - name: Run ARM64 unit tests under qemu-aarch64
+        run: |
+          qemu-aarch64 -L /usr/aarch64-linux-gnu ./build-arm64/test_protocol
+          qemu-aarch64 -L /usr/aarch64-linux-gnu ./build-arm64/test_concurrency
+          qemu-aarch64 -L /usr/aarch64-linux-gnu ./build-arm64/test_yolo_postprocess
+          qemu-aarch64 -L /usr/aarch64-linux-gnu ./build-arm64/test_scheduler_and_e2e
