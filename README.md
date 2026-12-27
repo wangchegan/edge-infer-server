@@ -1,5 +1,7 @@
 # EdgeInferServer
 
+[![CI](https://github.com/wangchegan/edge-infer-server/actions/workflows/ci.yml/badge.svg)](https://github.com/wangchegan/edge-infer-server/actions/workflows/ci.yml)
+
 **零 GIL 纯 C++17 异步高并发边缘 AI 推理服务框架** — 面向嵌入式 Linux（ARM64 / Jetson Orin / RDK X5）与 x86_64 GPU 边缘计算节点，集成了 Linux `epoll` ET 非阻塞网络引擎、**三级本地 IPC（TCP Loopback / `AF_UNIX` UDS / POSIX `shm_open+mmap` 零拷贝 + `cudaHostRegister` 锁页 DMA）**、时间窗**动态合批调度（Dynamic Batching）**、**手写 CUDA 融合预处理 + CUDA YOLOv8 解码过滤核函数**，以及可插拔 **TensorRT 10（FP32 / FP16 / INT8 PTQ / 敏感层混合精度回退）** 与 **ONNX Runtime C++（CPU / CUDA EP）** 多后端管线。
 
 ---
