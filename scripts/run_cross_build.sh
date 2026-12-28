@@ -87,7 +87,7 @@ if [[ -n "${QEMU_BIN}" ]]; then
   QEMU_SYSROOT="${ARM64_SYSROOT:-/usr/aarch64-linux-gnu}"
   echo ""
   echo "[QEMU] Running ARM64 test suite via ${QEMU_BIN} -L ${QEMU_SYSROOT}..."
-  for test_bin in test_protocol test_concurrency test_yolo_postprocess test_scheduler_and_e2e; do
+  for test_bin in test_protocol test_concurrency test_yolo_postprocess test_scheduler_and_e2e test_llm_metrics; do
     if [[ -x "${BUILD_DIR}/${test_bin}" ]]; then
       echo "--- ${test_bin} ---"
       "${QEMU_BIN}" -L "${QEMU_SYSROOT}" "${BUILD_DIR}/${test_bin}"

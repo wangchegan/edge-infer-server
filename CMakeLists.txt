@@ -9,6 +9,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 option(EDGE_INFER_ENABLE_ORT "Enable ONNX Runtime C++ backend" OFF)
 option(EDGE_INFER_ENABLE_TRT "Enable TensorRT C++ backend (requires CUDA)" OFF)
 option(EDGE_INFER_ENABLE_CUDA "Enable CUDA preprocessing kernel" OFF)
+option(EDGE_INFER_ENABLE_LLAMA "Enable llama.cpp edge LLM benchmark module" OFF)
 option(EDGE_INFER_ENABLE_OPENCV "Enable OpenCV image I/O acceleration" OFF)
 option(EDGE_INFER_ENABLE_ASAN "Enable AddressSanitizer + UBSan" OFF)
 option(EDGE_INFER_ENABLE_TSAN "Enable ThreadSanitizer" OFF)
@@ -115,6 +116,35 @@ elseif(EDGE_INFER_ENABLE_CUDA)
   find_package(CUDAToolkit REQUIRED)
 endif()
 
+if(EDGE_INFER_ENABLE_LLAMA)
+  set(LLAMA_ROOT "" CACHE PATH "Root directory of installed llama.cpp SDK")
+  set(_LLAMA_FIND_EXTRA "")
+  if(LLAMA_ROOT)
+    set(_LLAMA_FIND_EXTRA NO_CMAKE_FIND_ROOT_PATH)
+  endif()
+  find_path(LLAMA_INCLUDE_DIR
+    NAMES llama.h
+    HINTS "${LLAMA_ROOT}/include" /opt/llama.cpp/include /usr/local/include
+    ${_LLAMA_FIND_EXTRA}
+  )
+  find_library(LLAMA_LIBRARY
+    NAMES llama
+    HINTS "${LLAMA_ROOT}/lib" "${LLAMA_ROOT}/lib64" /opt/llama.cpp/lib /usr/local/lib
+    ${_LLAMA_FIND_EXTRA}
+  )
+  find_library(GGML_LIBRARY
+    NAMES ggml
+    HINTS "${LLAMA_ROOT}/lib" "${LLAMA_ROOT}/lib64" /opt/llama.cpp/lib /usr/local/lib
+    ${_LLAMA_FIND_EXTRA}
+  )
+  if(NOT LLAMA_INCLUDE_DIR OR NOT LLAMA_LIBRARY)
+    message(FATAL_ERROR "llama.cpp not found. Set -DLLAMA_ROOT=/path/to/llama_install")
+  endif()
+  if(NOT EDGE_INFER_ENABLE_CUDA)
+    find_package(CUDAToolkit QUIET)
+  endif()
+endif()
+
 # Core library sources
 set(EDGE_INFER_CORE_SOURCES
   src/protocol/protocol.cpp
@@ -124,6 +154,7 @@ set(EDGE_INFER_CORE_SOURCES
   src/backend/backend_factory.cpp
   src/engine/scheduler.cpp
   src/network/shm_pool_linux.cpp
+  src/llm/llm_metrics.cpp
 )
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
@@ -201,6 +232,26 @@ target_link_libraries(edge_infer_bench_client PRIVATE edge_infer_core)
 add_executable(edge_infer_quant_bench src/apps/trt_quant_bench_main.cpp)
 target_link_libraries(edge_infer_quant_bench PRIVATE edge_infer_core)
 
+add_executable(edge_infer_llm_bench src/apps/llm_quant_bench_main.cpp)
+target_link_libraries(edge_infer_llm_bench PRIVATE edge_infer_core)
+if(EDGE_INFER_ENABLE_LLAMA)
+  target_compile_definitions(edge_infer_llm_bench PRIVATE EDGE_INFER_ENABLE_LLAMA)
+  target_include_directories(edge_infer_llm_bench PRIVATE ${LLAMA_INCLUDE_DIR})
+  target_link_libraries(edge_infer_llm_bench PRIVATE ${LLAMA_LIBRARY})
+  if(GGML_LIBRARY)
+    target_link_libraries(edge_infer_llm_bench PRIVATE ${GGML_LIBRARY})
+  endif()
+  if(CUDAToolkit_FOUND AND NOT EDGE_INFER_ENABLE_CUDA)
+    target_compile_definitions(edge_infer_llm_bench PRIVATE EDGE_INFER_ENABLE_CUDA)
+    target_link_libraries(edge_infer_llm_bench PRIVATE CUDA::cudart)
+  endif()
+  if(UNIX AND NOT APPLE AND LLAMA_ROOT)
+    set_target_properties(edge_infer_llm_bench PROPERTIES
+      BUILD_RPATH "${LLAMA_ROOT}/lib;${LLAMA_ROOT}/lib64"
+    )
+  endif()
+endif()
+
 # Tests
 if(EDGE_INFER_BUILD_TESTS)
   enable_testing()
@@ -226,4 +277,5 @@ if(EDGE_INFER_BUILD_TESTS)
   edge_infer_add_test(test_concurrency tests/test_concurrency.cpp)
   edge_infer_add_test(test_yolo_postprocess tests/test_yolo_postprocess.cpp)
   edge_infer_add_test(test_scheduler_and_e2e tests/test_scheduler_and_e2e.cpp)
+  edge_infer_add_test(test_llm_metrics tests/test_llm_metrics.cpp)
 endif()

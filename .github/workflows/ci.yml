@@ -124,3 +124,4 @@ jobs:
           qemu-aarch64 -L /usr/aarch64-linux-gnu ./build-arm64/test_concurrency
           qemu-aarch64 -L /usr/aarch64-linux-gnu ./build-arm64/test_yolo_postprocess
           qemu-aarch64 -L /usr/aarch64-linux-gnu ./build-arm64/test_scheduler_and_e2e
+          qemu-aarch64 -L /usr/aarch64-linux-gnu ./build-arm64/test_llm_metrics
